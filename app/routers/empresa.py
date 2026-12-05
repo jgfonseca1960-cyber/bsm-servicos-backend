@@ -20,7 +20,7 @@ from fastapi import (
     File,
 )
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.database import get_db
 
@@ -398,11 +398,14 @@ def obter_foto_principal(fotos):
 # SERIALIZAÇÃO DA EMPRESA
 # =========================================================
 
-def serializar_empresa(e, db: Session):
+def serializar_empresa(e, db: Session = None):
 
-    avaliacoes = db.query(Avaliacao).filter(
-        Avaliacao.empresa_id == e.id
-    ).all()
+    if db is not None:
+        avaliacoes = db.query(Avaliacao).filter(
+            Avaliacao.empresa_id == e.id
+        ).all()
+    else:
+        avaliacoes = list(e.avaliacoes or [])
 
     media = (
         round(
@@ -515,7 +518,14 @@ def get_plano_score(e):
 @router.get("/", response_model=list[EmpresaResponse])
 def listar_empresas(db: Session = Depends(get_db)):
 
-    empresas = db.query(Empresa).all()
+    empresas = (
+        db.query(Empresa)
+        .options(
+            selectinload(Empresa.fotos),
+            selectinload(Empresa.avaliacoes).joinedload(Avaliacao.usuario),
+        )
+        .all()
+    )
 
     empresas.sort(
         key=lambda empresa: (
@@ -534,7 +544,7 @@ def listar_empresas(db: Session = Depends(get_db)):
     )
 
     return [
-        serializar_empresa(empresa, db)
+        serializar_empresa(empresa)
         for empresa in empresas
     ]
 
